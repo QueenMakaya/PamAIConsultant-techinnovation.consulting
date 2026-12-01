@@ -1,7 +1,7 @@
 // Airtable storage for the canvas. Base "Family Financial Canvas" with three
 // tables: Items, Profiles, Plans. Fields are addressed by name.
 
-import { KINDS, type Answers, type Item, type Kind, type Plan } from "./types"
+import { KINDS, type Answers, type DocLog, type DocType, type Item, type Kind, type Plan } from "./types"
 
 const BASE = () => process.env.CANVAS_BASE_ID || "apptRPLH96EUReUot"
 
@@ -205,4 +205,47 @@ export async function savePlan(title: string, content: string, snapshot: unknown
   })) as { records: Rec[] }
   const r = res.records[0]
   return { id: r.id, title, content, createdBy: by, created: today() }
+}
+
+// ---------- Documents (upload log; files are not stored) ----------
+
+export async function listDocuments(): Promise<DocLog[]> {
+  const qs = new URLSearchParams({ "sort[0][field]": "Uploaded", "sort[0][direction]": "desc" })
+  return (await listAll("Documents", qs.toString())).map((r) => ({
+    id: r.id,
+    file: str(r.fields.File),
+    type: (str(r.fields.Type) || "Other") as DocType,
+    description: str(r.fields.Description),
+    belongsTo: str(r.fields["Belongs To"]),
+    uploadedBy: str(r.fields["Uploaded By"]),
+    uploaded: str(r.fields.Uploaded),
+    itemsFound: num(r.fields["Items Found"]) ?? 0,
+    summary: str(r.fields.Summary),
+    status: str(r.fields.Status) === "Failed" ? "Failed" : "Read",
+  }))
+}
+
+export async function logDocument(doc: DocLog, by: string): Promise<DocLog> {
+  const res = (await call("Documents", {
+    method: "POST",
+    body: JSON.stringify({
+      typecast: true,
+      records: [
+        {
+          fields: {
+            File: doc.file,
+            Type: doc.type,
+            Description: doc.description || null,
+            "Belongs To": doc.belongsTo,
+            "Uploaded By": by,
+            Uploaded: today(),
+            "Items Found": doc.itemsFound,
+            Summary: doc.summary.slice(0, 5000) || null,
+            Status: doc.status,
+          },
+        },
+      ],
+    }),
+  })) as { records: Rec[] }
+  return { ...doc, id: res.records[0].id, uploadedBy: by, uploaded: today() }
 }

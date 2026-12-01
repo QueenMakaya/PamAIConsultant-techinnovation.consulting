@@ -5,7 +5,7 @@ import { simulatePayoff, summarize } from "@/lib/canvas/calc"
 import { fail, requireMember } from "@/lib/canvas/http"
 import { HOUSEHOLD_KEY, ageFrom } from "@/lib/canvas/questions"
 import type { Answers, Person } from "@/lib/canvas/types"
-import { latestPlans, listItems, listProfiles, savePlan } from "@/lib/canvas/store"
+import { latestPlans, listDocuments, listItems, listProfiles, savePlan } from "@/lib/canvas/store"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -25,7 +25,7 @@ export async function POST(_request: NextRequest) {
   const who = await requireMember()
   if (who instanceof NextResponse) return who
   try {
-    const [items, profiles] = await Promise.all([listItems(), listProfiles()])
+    const [items, profiles, documents] = await Promise.all([listItems(), listProfiles(), listDocuments().catch(() => [])])
     if (items.length === 0) {
       return NextResponse.json({ ok: false, error: "Add a few items to the canvas first." }, { status: 400 })
     }
@@ -56,7 +56,7 @@ export async function POST(_request: NextRequest) {
       }
       withAges[key] = out as Answers
     }
-    const content = await writePlan({ items, summary, payoff, profiles: withAges, members: memberNames(), language })
+    const content = await writePlan({ items, summary, payoff, profiles: withAges, members: memberNames(), language, documents })
     const date = new Date().toISOString().slice(0, 10)
     const plan = await savePlan(`Plan — ${date}`, content, { summary, payoff }, who)
     return NextResponse.json({ ok: true, plan })

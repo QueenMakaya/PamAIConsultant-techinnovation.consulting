@@ -62,6 +62,9 @@ export async function extractDocument(opts: {
   members: string[]
   existing: Item[]
   hint?: string
+  docType?: string
+  docDescription?: string
+  belongsTo?: string
 }): Promise<ExtractionResult> {
   const { file } = opts
   const data = Buffer.from(file.bytes).toString("base64")
@@ -99,7 +102,9 @@ export async function extractDocument(opts: {
 Household members: ${opts.members.join(", ")} (plus "Joint")
 File name: ${file.filename}
 Today: ${new Date().toISOString().slice(0, 10)}
-${opts.hint ? `Note from the uploader: ${opts.hint}\n` : ""}
+${opts.docType ? `The uploader says this document is: ${opts.docType}${opts.docDescription ? ` — ${opts.docDescription}` : ""}\n` : ""}${
+              opts.belongsTo ? `It belongs to: ${opts.belongsTo} (use this as the owner unless the document clearly says otherwise)\n` : ""
+            }${opts.hint ? `Note from the uploader: ${opts.hint}\n` : ""}
 Items already on the canvas:
 ${existing}
 
@@ -152,7 +157,13 @@ export async function writePlan(input: {
   profiles: Record<string, Answers>
   members: string[]
   language: string
+  documents?: { type: string; description: string; belongsTo: string; uploaded?: string; status: string }[]
 }): Promise<string> {
+  const docs =
+    (input.documents ?? [])
+      .filter((d) => d.status === "Read")
+      .map((d) => `- ${d.type}${d.description ? ` (${d.description})` : ""} — ${d.belongsTo}, ${d.uploaded ?? ""}`)
+      .join("\n") || "(none logged)"
   const lines = input.items
     .map(
       (i) =>
@@ -191,7 +202,11 @@ ${JSON.stringify(input.profiles, null, 1)}
 
 <canvas_items>
 ${lines || "(no items yet)"}
-</canvas_items>`,
+</canvas_items>
+
+<documents_uploaded>
+${docs}
+</documents_uploaded>`,
       },
     ],
   })

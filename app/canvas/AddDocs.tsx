@@ -1,26 +1,14 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { api, type Shared } from "./CanvasApp"
 import { ItemFields } from "./ItemForm"
 import { money } from "@/lib/canvas/calc"
-import type { Item } from "@/lib/canvas/types"
+import { DOC_TYPES, JOINT, type DocLog, type DocType, type Item } from "@/lib/canvas/types"
 
 type Draft = Item & { include: boolean; matchesExisting?: string | null; key: string }
-type Job = { name: string; status: "reading" | "done" | "error"; message?: string; summary?: string; followUps?: string[] }
+type Job = { name: string; tag?: string; status: "reading" | "done" | "error"; message?: string; summary?: string; followUps?: string[] }
 
-const CHECKLIST = [
-  "Pay stubs (last 2) or business income summary",
-  "Bank statements — chequing & savings (last 3 months)",
-  "Credit card statements",
-  "Lines of credit & personal / car loans",
-  "Mortgage statements or renewal letters",
-  "Municipal assessment (évaluation foncière) for each property",
-  "Investment statements: TFSA/CELI, RRSP/REER, FHSA/CELIAPP, RESP/REEE, pension",
-  "Crypto exports (e.g. Coinbase CSV)",
-  "Unpaid invoices (business)",
-  "CRA / Revenu Québec notices of assessment or balances owing",
-]
 
 // Phone photos are often over the 4 MB upload limit: shrink them first.
 async function shrinkImage(file: File): Promise<File> {
@@ -39,6 +27,41 @@ async function shrinkImage(file: File): Promise<File> {
   }
 }
 
+// Vercel refuses request bodies over 4.5 MB by dropping the connection, which
+// the phone reports as a network error. Big PDFs are split into page ranges
+// that each stay well under the limit and are read one after the other.
+const PART_BYTES = 3.2 * 1024 * 1024
+
+async function splitPdf(file: File): Promise<File[]> {
+  if (file.type !== "application/pdf" || file.size <= PART_BYTES) return [file]
+  const { PDFDocument } = await import("pdf-lib")
+  const source = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true })
+  const pages = source.getPageCount()
+  const parts: File[] = []
+  let perPart = Math.max(1, Math.floor(pages / Math.ceil(file.size / PART_BYTES)))
+  let start = 0
+  while (start < pages) {
+    const end = Math.min(pages, start + perPart)
+    const doc = await PDFDocument.create()
+    const copied = await doc.copyPages(source, Array.from({ length: end - start }, (_, n) => start + n))
+    copied.forEach((pg) => doc.addPage(pg))
+    const bytes = await doc.save()
+    if (bytes.byteLength > PART_BYTES && end - start > 1) {
+      perPart = Math.max(1, Math.floor((end - start) / 2))
+      continue // retry this range with fewer pages
+    }
+    if (bytes.byteLength > 4.3 * 1024 * 1024) {
+      throw new Error(`Page ${start + 1} alone is over 4 MB. Take a photo or screenshot of it instead.`)
+    }
+    const label = `${file.name.replace(/\.pdf$/i, "")} (pages ${start + 1}-${end}).pdf`
+    parts.push(new File([bytes as Uint8Array<ArrayBuffer>], label, { type: "application/pdf" }))
+    start = end
+  }
+  return parts
+}
+
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`
+
 function blank(me: string): Item {
   return { name: "", kind: "Debt", owner: me, value: null, monthly: null, rate: null }
 }
@@ -52,54 +75,111 @@ export default function AddDocs({ me, members, items, setItems, go }: Shared) {
   const [manual, setManual] = useState<Item>(blank(me))
   const [manualKey, setManualKey] = useState(0)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [docType, setDocType] = useState<DocType | "">("")
+  const [docDesc, setDocDesc] = useState("")
+  const [belongsTo, setBelongsTo] = useState(me)
+  const [documents, setDocuments] = useState<DocLog[]>([])
+
+  useEffect(() => {
+    api<{ documents: DocLog[] }>("/api/canvas/documents")
+      .then((r) => r.ok && setDocuments(r.documents))
+      .catch(() => {})
+  }, [])
+
+  const ready = docType !== "" && (docType !== "Other" || docDesc.trim().length >= 3)
+
+  async function logDoc(doc: DocLog) {
+    const r = await api<{ document: DocLog }>("/api/canvas/documents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(doc),
+    }).catch(() => null)
+    if (r?.ok) setDocuments((d) => [r.document, ...d])
+  }
 
   async function handleFiles(list: FileList | null) {
-    if (!list?.length) return
+    if (!list?.length || !ready || !docType) return
     setNotice("")
+    // Captured now, so changing the picker mid-upload doesn't relabel these files.
+    const tag = { type: docType, description: docDesc.trim(), belongsTo }
     const files = Array.from(list)
-    setJobs((j) => [...files.map((f) => ({ name: f.name, status: "reading" as const })), ...j])
+    setJobs((j) => [...files.map((f) => ({ name: f.name, tag: tag.description || tag.type, status: "reading" as const })), ...j])
     // One at a time keeps each request small and the review list in order.
     for (const original of files) {
-      const file = await shrinkImage(original)
-      const form = new FormData()
-      form.append("file", file)
-      if (hint) form.append("hint", hint)
-      type Extract = { summary?: string; followUps?: string[]; items?: (Item & { matchesExisting?: string | null })[] }
-      let res: Extract & { ok: boolean; error?: string }
+      const update = (patch: Partial<Job>) =>
+        setJobs((all) => all.map((j) => (j.name === original.name && j.status === "reading" ? { ...j, ...patch } : j)))
+
+      let parts: File[]
       try {
-        res = await api<Extract>("/api/canvas/extract", { method: "POST", body: form })
-      } catch {
-        res = { ok: false, error: "Network error" }
+        parts = await splitPdf(await shrinkImage(original))
+      } catch (e) {
+        update({ status: "error", message: (e as Error).message || "Could not open this PDF." })
+        await logDoc({ file: original.name, ...tag, itemsFound: 0, summary: "", status: "Failed" })
+        continue
       }
-      setJobs((all) =>
-        all.map((j) =>
-          j.name === original.name && j.status === "reading"
-            ? res.ok
-              ? {
-                  ...j,
-                  status: "done",
-                  summary: String(res.summary ?? ""),
-                  followUps: res.followUps ?? [],
-                  message: `${res.items?.length ?? 0} item(s) found`,
-                }
-              : { ...j, status: "error", message: res.error }
-            : j,
-        ),
-      )
-      if (res.ok) {
-        const found = (res.items ?? []).map((it, n) => {
+      if (parts.length === 1 && parts[0].size > 4.3 * 1024 * 1024) {
+        update({ status: "error", message: `File is ${mb(parts[0].size)}; the limit is 4 MB. Take a photo of the key page instead.` })
+        await logDoc({ file: original.name, ...tag, itemsFound: 0, summary: "", status: "Failed" })
+        continue
+      }
+
+      const summaries: string[] = []
+      const followUps: string[] = []
+      let found = 0
+      let failed = ""
+      for (const [n, part] of parts.entries()) {
+        if (parts.length > 1) update({ message: `Reading part ${n + 1} of ${parts.length}…` })
+        const form = new FormData()
+        form.append("file", part)
+        form.append("docType", tag.type)
+        form.append("belongsTo", tag.belongsTo)
+        if (tag.description) form.append("docDescription", tag.description)
+        const partNote = parts.length > 1 ? `This is part ${n + 1} of ${parts.length} of "${original.name}" (${part.name}).` : ""
+        const note = [hint, partNote].filter(Boolean).join(" ")
+        if (note) form.append("hint", note)
+        type Extract = { summary?: string; followUps?: string[]; items?: (Item & { matchesExisting?: string | null })[] }
+        let res: Extract & { ok: boolean; error?: string }
+        try {
+          res = await api<Extract>("/api/canvas/extract", { method: "POST", body: form })
+        } catch {
+          res = {
+            ok: false,
+            error: `Upload interrupted (${mb(part.size)}). Keep the app open while it reads, then try again.`,
+          }
+        }
+        if (!res.ok) {
+          failed = res.error || "Could not read this file."
+          break
+        }
+        if (res.summary) summaries.push(res.summary)
+        followUps.push(...(res.followUps ?? []))
+        const drafts = (res.items ?? []).map((it, k) => {
           const match = it.matchesExisting ? items.find((x) => x.name === it.matchesExisting) : undefined
           return {
             ...it,
-            owner: [...members, "Joint"].includes(it.owner) ? it.owner : me,
+            owner: [...members, JOINT].includes(it.owner) ? it.owner : tag.belongsTo,
             source: original.name,
             id: match?.id,
             include: true,
-            key: `${original.name}-${n}-${Date.now()}`,
+            key: `${original.name}-${n}-${k}-${Date.now()}`,
           }
         })
-        setDrafts((d) => [...d, ...found])
+        found += drafts.length
+        // The same account can appear in several parts: keep the first one.
+        setDrafts((d) => [...d, ...drafts.filter((x) => !d.some((y) => y.name === x.name && y.kind === x.kind))])
       }
+      await logDoc({
+        file: original.name,
+        ...tag,
+        itemsFound: found,
+        summary: summaries.join(" "),
+        status: failed ? "Failed" : "Read",
+      })
+      update(
+        failed
+          ? { status: "error", message: failed, summary: summaries.join(" ") }
+          : { status: "done", message: `${found} item(s) found`, summary: summaries.join(" "), followUps },
+      )
     }
     if (fileRef.current) fileRef.current.value = ""
   }
@@ -157,24 +237,71 @@ export default function AddDocs({ me, members, items, setItems, go }: Shared) {
           onChange={(e) => handleFiles(e.target.files)}
           className="hidden"
         />
+        <p className="mt-4 text-sm font-medium">1. What is it?</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {DOC_TYPES.map((d) => (
+            <button
+              key={d.type}
+              type="button"
+              onClick={() => setDocType(d.type)}
+              className={`rounded-full border px-3 py-1.5 text-sm ${
+                docType === d.type ? "border-[#0F3D3E] bg-[#0F3D3E] text-white" : "border-[#D9D5CC]"
+              }`}
+            >
+              {d.type}
+            </button>
+          ))}
+        </div>
+        {docType !== "" && (
+          <input
+            className="mt-2 w-full rounded-xl border border-[#D9D5CC] px-3 py-2.5 text-sm"
+            placeholder={
+              docType === "Other"
+                ? "Required: what is it exactly? e.g. 'car insurance renewal'"
+                : "Optional detail, e.g. 'Desjardins Visa' or 'TFSA Wealthsimple'"
+            }
+            value={docDesc}
+            onChange={(e) => setDocDesc(e.target.value)}
+          />
+        )}
+        <p className="mt-4 text-sm font-medium">2. Whose is it?</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {[...members, JOINT].map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setBelongsTo(m)}
+              className={`rounded-full border px-3 py-1.5 text-sm ${
+                belongsTo === m ? "border-[#0F3D3E] bg-[#0F3D3E] text-white" : "border-[#D9D5CC]"
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
         <input
           className="mt-3 w-full rounded-xl border border-[#D9D5CC] px-3 py-2 text-sm"
-          placeholder="Optional note, e.g. 'this is William's card' or 'joint mortgage'"
+          placeholder="Optional note for Claude, e.g. 'balance includes a 0% promo'"
           value={hint}
           onChange={(e) => setHint(e.target.value)}
         />
+        <p className="mt-4 text-sm font-medium">3. Add the file</p>
         <button
           onClick={() => fileRef.current?.click()}
-          className="mt-3 w-full rounded-xl border-2 border-dashed border-[#0F3D3E]/40 bg-[#F6F4EF] py-6 font-medium text-[#0F3D3E]"
+          disabled={!ready}
+          className="mt-1.5 w-full rounded-xl border-2 border-dashed border-[#0F3D3E]/40 bg-[#F6F4EF] py-6 font-medium text-[#0F3D3E] disabled:opacity-40"
         >
-          ＋ Choose files or take a photo
+          {ready ? `＋ Choose ${docDesc.trim() || docType} file(s) or take a photo` : "Pick what it is first"}
         </button>
         {jobs.length > 0 && (
           <ul className="mt-3 space-y-2 text-sm">
             {jobs.map((j, n) => (
               <li key={`${j.name}-${n}`} className="rounded-xl bg-[#F6F4EF] p-3">
                 <div className="flex justify-between gap-2">
-                  <span className="truncate font-medium">{j.name}</span>
+                  <span className="min-w-0 truncate font-medium">
+                    {j.tag && <span className="mr-1.5 rounded-full bg-[#E3ECEA] px-2 py-0.5 text-xs text-[#0F3D3E]">{j.tag}</span>}
+                    {j.name}
+                  </span>
                   <span
                     className={
                       j.status === "error" ? "text-[#B42318]" : j.status === "done" ? "text-[#1E7A55]" : "text-[#7A8889]"
@@ -274,15 +401,52 @@ export default function AddDocs({ me, members, items, setItems, go }: Shared) {
 
       <section className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
         <h2 className="font-semibold">What to gather</h2>
-        <ul className="mt-2 space-y-1.5 text-sm text-[#3C4B4C]">
-          {CHECKLIST.map((c) => (
-            <li key={c} className="flex gap-2">
-              <span className="text-[#0F3D3E]">▢</span>
-              {c}
-            </li>
-          ))}
+        <p className="mt-1 text-xs text-[#7A8889]">Ticks itself as you upload each type.</p>
+        <ul className="mt-2 space-y-2 text-sm">
+          {DOC_TYPES.filter((d) => d.gather).map((d) => {
+            const done = documents.filter((x) => x.type === d.type && x.status === "Read")
+            const who = Array.from(new Set(done.map((x) => x.belongsTo)))
+            return (
+              <li key={d.type} className="flex gap-2">
+                <span className={done.length ? "text-[#1E7A55]" : "text-[#9AA5A6]"}>{done.length ? "☑" : "▢"}</span>
+                <span className={done.length ? "text-[#5B6B6C]" : "text-[#3C4B4C]"}>
+                  {d.gather}
+                  {done.length > 0 && (
+                    <span className="block text-xs text-[#1E7A55]">
+                      {done.length} uploaded · {who.join(", ")} · last {done[0].uploaded}
+                    </span>
+                  )}
+                </span>
+              </li>
+            )
+          })}
         </ul>
       </section>
+
+      {documents.length > 0 && (
+        <section className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+          <h2 className="font-semibold">Uploaded documents ({documents.length})</h2>
+          <ul className="mt-2 divide-y divide-[#EFECE5] text-sm">
+            {documents.slice(0, 30).map((d) => (
+              <li key={d.id} className="py-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0">
+                    <span className="mr-1.5 rounded-full bg-[#E3ECEA] px-2 py-0.5 text-xs text-[#0F3D3E]">{d.type}</span>
+                    <span className="break-all">{d.description || d.file}</span>
+                  </span>
+                  <span className={`shrink-0 text-xs ${d.status === "Failed" ? "text-[#B42318]" : "text-[#7A8889]"}`}>
+                    {d.status === "Failed" ? "failed" : `${d.itemsFound} item(s)`}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#7A8889]">
+                  {d.belongsTo} · uploaded by {d.uploadedBy} · {d.uploaded}
+                  {d.description ? ` · ${d.file}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }

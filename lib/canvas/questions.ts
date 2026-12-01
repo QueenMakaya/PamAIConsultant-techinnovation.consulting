@@ -5,12 +5,12 @@ export type Question = {
   id: string
   label: string
   help?: string
-  type: "text" | "number" | "select" | "multi" | "textarea"
+  type: "text" | "number" | "date" | "select" | "multi" | "textarea" | "people"
   options?: string[]
 }
 
 export const PERSONAL: Question[] = [
-  { id: "age", label: "Your age", type: "number" },
+  { id: "birth_date", label: "Your date of birth", type: "date" },
   {
     id: "work",
     label: "How do you earn your income?",
@@ -77,7 +77,12 @@ export const HOUSEHOLD: Question[] = [
     ],
   },
   { id: "goal_details", label: "Describe the goals with amounts and dates if you have them", type: "textarea" },
-  { id: "dependents", label: "Children or dependents (ages)", type: "text" },
+  {
+    id: "children",
+    label: "Children and other dependents",
+    help: "Add each one with the + button.",
+    type: "people",
+  },
   {
     id: "split",
     label: "How do you share expenses today?",
@@ -104,3 +109,13 @@ export const HOUSEHOLD: Question[] = [
 ]
 
 export const HOUSEHOLD_KEY = "Household"
+
+// Age in whole years on a given day, from a YYYY-MM-DD date of birth.
+export function ageFrom(dob: string, today = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob)
+  if (!m) return null
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  let age = today.getFullYear() - y
+  if (today.getMonth() + 1 < mo || (today.getMonth() + 1 === mo && today.getDate() < d)) age--
+  return age >= 0 && age < 130 ? age : null
+}

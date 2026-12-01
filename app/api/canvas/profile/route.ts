@@ -19,7 +19,16 @@ export async function GET() {
 
 const Body = z.object({
   key: z.string().max(60),
-  answers: z.record(z.string().max(60), z.union([z.string().max(4000), z.number(), z.null(), z.array(z.string().max(200)).max(20)])),
+  answers: z.record(
+    z.string().max(60),
+    z.union([
+      z.string().max(4000),
+      z.number(),
+      z.null(),
+      z.array(z.string().max(200)).max(20),
+      z.array(z.object({ name: z.string().max(80), dob: z.string().max(10) })).max(15),
+    ]),
+  ),
 })
 
 // Each member edits their own answers; either partner edits the household ones.

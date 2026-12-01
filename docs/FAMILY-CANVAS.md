@@ -20,7 +20,9 @@ Monarch can still sit beside it later for automatic daily transactions.
 
 ## How it works
 
-- **Add** — upload a PDF, photo or CSV (≤ 4 MB). Claude reads it and proposes
+- **Add** — pick what the document is (Bank statement, Credit card, Mortgage…
+  or Other + a description) and whose it is, then upload a PDF, photo or CSV.
+  Big PDFs are split into parts on the phone automatically. Claude reads it and proposes
   items (balances, rates, minimum payments, monthly income/expenses…). We check
   them, then save. The original document is **not stored**, only the numbers.
   A document that updates an existing account updates it instead of
@@ -40,7 +42,8 @@ doesn't invent them.
 ## Where the data lives
 
 Airtable base **Family Financial Canvas** (`apptRPLH96EUReUot`, workspace PAM
-PERSO): tables `Items`, `Profiles`, `Plans`. Anything can be fixed directly in
+PERSO): tables `Items`, `Profiles`, `Plans`, and `Documents` (a log of every
+upload: type tag, whose, who uploaded, date, items found — not the file). Anything can be fixed directly in
 Airtable too.
 
 ## Setup (once, in Vercel → Project → Settings → Environment Variables)

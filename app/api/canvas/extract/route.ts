@@ -27,6 +27,9 @@ export async function POST(request: NextRequest) {
   }
   const file = form.get("file")
   const hint = String(form.get("hint") ?? "").slice(0, 500)
+  const docType = String(form.get("docType") ?? "").slice(0, 60)
+  const docDescription = String(form.get("docDescription") ?? "").slice(0, 200)
+  const belongsTo = String(form.get("belongsTo") ?? "").slice(0, 60)
   if (!(file instanceof File) || file.size === 0) {
     return NextResponse.json({ ok: false, error: "No file received." }, { status: 400 })
   }
@@ -53,6 +56,9 @@ export async function POST(request: NextRequest) {
       members: memberNames(),
       existing: await listItems(),
       hint,
+      docType,
+      docDescription,
+      belongsTo,
     })
     return NextResponse.json({ ok: true, filename: file.name, ...result })
   } catch (e) {

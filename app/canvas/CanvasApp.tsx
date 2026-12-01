@@ -36,7 +36,13 @@ export async function api<T = Record<string, unknown>>(url: string, init?: Reque
     window.location.reload()
     throw new Error("Signed out")
   }
-  const data = await res.json().catch(() => ({ ok: false, error: `Server error (${res.status})` }))
+  const fallback =
+    res.status === 413
+      ? "File too large for upload (limit 4 MB)."
+      : res.status === 504
+        ? "Reading took too long. Try a smaller file or fewer pages."
+        : `Server error (${res.status})`
+  const data = await res.json().catch(() => ({ ok: false, error: fallback }))
   return data
 }
 

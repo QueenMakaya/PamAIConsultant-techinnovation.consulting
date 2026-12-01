@@ -34,7 +34,8 @@ export type Item = {
   updated?: string
 }
 
-export type Answers = Record<string, string | string[] | number | null>
+export type Person = { name: string; dob: string } // dob: YYYY-MM-DD
+export type Answers = Record<string, string | string[] | number | null | Person[]>
 
 export type Plan = {
   id: string
@@ -45,3 +46,33 @@ export type Plan = {
 }
 
 export const JOINT = "Joint"
+
+// What a document is, picked by the uploader. `gather` is the checklist line it
+// ticks off on the Add screen.
+export const DOC_TYPES = [
+  { type: "Bank statement", gather: "Bank statements — chequing & savings (last 3 months)" },
+  { type: "Credit card", gather: "Credit card statements" },
+  { type: "Loan / line of credit", gather: "Lines of credit & personal / car loans" },
+  { type: "Mortgage", gather: "Mortgage statements or renewal letters" },
+  { type: "Property assessment", gather: "Municipal assessment (évaluation foncière) for each property" },
+  { type: "Investment", gather: "Investment statements: TFSA/CELI, RRSP/REER, FHSA/CELIAPP, RESP/REEE, pension" },
+  { type: "Crypto", gather: "Crypto exports (e.g. Coinbase CSV)" },
+  { type: "Pay stub / income", gather: "Pay stubs (last 2) or business income summary" },
+  { type: "Invoice", gather: "Unpaid invoices (business)" },
+  { type: "Tax notice", gather: "CRA / Revenu Québec notices of assessment or balances owing" },
+  { type: "Other", gather: "" },
+] as const
+export type DocType = (typeof DOC_TYPES)[number]["type"]
+
+export type DocLog = {
+  id?: string
+  file: string
+  type: DocType
+  description: string
+  belongsTo: string
+  uploadedBy?: string
+  uploaded?: string
+  itemsFound: number
+  summary: string
+  status: "Read" | "Failed"
+}

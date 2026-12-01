@@ -39,6 +39,41 @@ async function shrinkImage(file: File): Promise<File> {
   }
 }
 
+// Vercel refuses request bodies over 4.5 MB by dropping the connection, which
+// the phone reports as a network error. Big PDFs are split into page ranges
+// that each stay well under the limit and are read one after the other.
+const PART_BYTES = 3.2 * 1024 * 1024
+
+async function splitPdf(file: File): Promise<File[]> {
+  if (file.type !== "application/pdf" || file.size <= PART_BYTES) return [file]
+  const { PDFDocument } = await import("pdf-lib")
+  const source = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true })
+  const pages = source.getPageCount()
+  const parts: File[] = []
+  let perPart = Math.max(1, Math.floor(pages / Math.ceil(file.size / PART_BYTES)))
+  let start = 0
+  while (start < pages) {
+    const end = Math.min(pages, start + perPart)
+    const doc = await PDFDocument.create()
+    const copied = await doc.copyPages(source, Array.from({ length: end - start }, (_, n) => start + n))
+    copied.forEach((pg) => doc.addPage(pg))
+    const bytes = await doc.save()
+    if (bytes.byteLength > PART_BYTES && end - start > 1) {
+      perPart = Math.max(1, Math.floor((end - start) / 2))
+      continue // retry this range with fewer pages
+    }
+    if (bytes.byteLength > 4.3 * 1024 * 1024) {
+      throw new Error(`Page ${start + 1} alone is over 4 MB. Take a photo or screenshot of it instead.`)
+    }
+    const label = `${file.name.replace(/\.pdf$/i, "")} (pages ${start + 1}-${end}).pdf`
+    parts.push(new File([bytes as Uint8Array<ArrayBuffer>], label, { type: "application/pdf" }))
+    start = end
+  }
+  return parts
+}
+
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`
+
 function blank(me: string): Item {
   return { name: "", kind: "Debt", owner: me, value: null, monthly: null, rate: null }
 }
@@ -60,34 +95,49 @@ export default function AddDocs({ me, members, items, setItems, go }: Shared) {
     setJobs((j) => [...files.map((f) => ({ name: f.name, status: "reading" as const })), ...j])
     // One at a time keeps each request small and the review list in order.
     for (const original of files) {
-      const file = await shrinkImage(original)
-      const form = new FormData()
-      form.append("file", file)
-      if (hint) form.append("hint", hint)
-      type Extract = { summary?: string; followUps?: string[]; items?: (Item & { matchesExisting?: string | null })[] }
-      let res: Extract & { ok: boolean; error?: string }
+      const update = (patch: Partial<Job>) =>
+        setJobs((all) => all.map((j) => (j.name === original.name && j.status === "reading" ? { ...j, ...patch } : j)))
+
+      let parts: File[]
       try {
-        res = await api<Extract>("/api/canvas/extract", { method: "POST", body: form })
-      } catch {
-        res = { ok: false, error: "Network error" }
+        parts = await splitPdf(await shrinkImage(original))
+      } catch (e) {
+        update({ status: "error", message: (e as Error).message || "Could not open this PDF." })
+        continue
       }
-      setJobs((all) =>
-        all.map((j) =>
-          j.name === original.name && j.status === "reading"
-            ? res.ok
-              ? {
-                  ...j,
-                  status: "done",
-                  summary: String(res.summary ?? ""),
-                  followUps: res.followUps ?? [],
-                  message: `${res.items?.length ?? 0} item(s) found`,
-                }
-              : { ...j, status: "error", message: res.error }
-            : j,
-        ),
-      )
-      if (res.ok) {
-        const found = (res.items ?? []).map((it, n) => {
+      if (parts.length === 1 && parts[0].size > 4.3 * 1024 * 1024) {
+        update({ status: "error", message: `File is ${mb(parts[0].size)}; the limit is 4 MB. Take a photo of the key page instead.` })
+        continue
+      }
+
+      const summaries: string[] = []
+      const followUps: string[] = []
+      let found = 0
+      let failed = ""
+      for (const [n, part] of parts.entries()) {
+        if (parts.length > 1) update({ message: `Reading part ${n + 1} of ${parts.length}…` })
+        const form = new FormData()
+        form.append("file", part)
+        const partNote = parts.length > 1 ? `This is part ${n + 1} of ${parts.length} of "${original.name}" (${part.name}).` : ""
+        const note = [hint, partNote].filter(Boolean).join(" ")
+        if (note) form.append("hint", note)
+        type Extract = { summary?: string; followUps?: string[]; items?: (Item & { matchesExisting?: string | null })[] }
+        let res: Extract & { ok: boolean; error?: string }
+        try {
+          res = await api<Extract>("/api/canvas/extract", { method: "POST", body: form })
+        } catch {
+          res = {
+            ok: false,
+            error: `Upload interrupted (${mb(part.size)}). Keep the app open while it reads, then try again.`,
+          }
+        }
+        if (!res.ok) {
+          failed = res.error || "Could not read this file."
+          break
+        }
+        if (res.summary) summaries.push(res.summary)
+        followUps.push(...(res.followUps ?? []))
+        const drafts = (res.items ?? []).map((it, k) => {
           const match = it.matchesExisting ? items.find((x) => x.name === it.matchesExisting) : undefined
           return {
             ...it,
@@ -95,11 +145,18 @@ export default function AddDocs({ me, members, items, setItems, go }: Shared) {
             source: original.name,
             id: match?.id,
             include: true,
-            key: `${original.name}-${n}-${Date.now()}`,
+            key: `${original.name}-${n}-${k}-${Date.now()}`,
           }
         })
-        setDrafts((d) => [...d, ...found])
+        found += drafts.length
+        // The same account can appear in several parts: keep the first one.
+        setDrafts((d) => [...d, ...drafts.filter((x) => !d.some((y) => y.name === x.name && y.kind === x.kind))])
       }
+      update(
+        failed
+          ? { status: "error", message: failed, summary: summaries.join(" ") }
+          : { status: "done", message: `${found} item(s) found`, summary: summaries.join(" "), followUps },
+      )
     }
     if (fileRef.current) fileRef.current.value = ""
   }

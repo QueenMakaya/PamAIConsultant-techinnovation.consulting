@@ -3,7 +3,8 @@ import { writePlan } from "@/lib/canvas/ai"
 import { memberNames } from "@/lib/canvas/auth"
 import { simulatePayoff, summarize } from "@/lib/canvas/calc"
 import { fail, requireMember } from "@/lib/canvas/http"
-import { HOUSEHOLD_KEY } from "@/lib/canvas/questions"
+import { HOUSEHOLD_KEY, ageFrom } from "@/lib/canvas/questions"
+import type { Answers, Person } from "@/lib/canvas/types"
 import { latestPlans, listItems, listProfiles, savePlan } from "@/lib/canvas/store"
 
 export const runtime = "nodejs"
@@ -45,7 +46,17 @@ export async function POST(_request: NextRequest) {
       },
     }
     const language = household.plan_language === "Français" ? "French (Québec)" : "English"
-    const content = await writePlan({ items, summary, payoff, profiles, members: memberNames(), language })
+    // Give the model ages, not just dates, so it never has to work them out.
+    const withAges: Record<string, Answers & Record<string, unknown>> = {}
+    for (const [key, a] of Object.entries(profiles)) {
+      const out: Record<string, unknown> = { ...a }
+      if (typeof a.birth_date === "string") out.age_today = ageFrom(a.birth_date)
+      if (Array.isArray(a.children)) {
+        out.children = (a.children as Person[]).map((c) => ({ ...c, age_today: ageFrom(c.dob) }))
+      }
+      withAges[key] = out as Answers
+    }
+    const content = await writePlan({ items, summary, payoff, profiles: withAges, members: memberNames(), language })
     const date = new Date().toISOString().slice(0, 10)
     const plan = await savePlan(`Plan — ${date}`, content, { summary, payoff }, who)
     return NextResponse.json({ ok: true, plan })

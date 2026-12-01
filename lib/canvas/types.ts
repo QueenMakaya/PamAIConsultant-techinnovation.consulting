@@ -34,7 +34,8 @@ export type Item = {
   updated?: string
 }
 
-export type Answers = Record<string, string | string[] | number | null>
+export type Person = { name: string; dob: string } // dob: YYYY-MM-DD
+export type Answers = Record<string, string | string[] | number | null | Person[]>
 
 export type Plan = {
   id: string

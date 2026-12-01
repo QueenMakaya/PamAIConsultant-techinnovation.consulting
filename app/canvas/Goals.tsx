@@ -4,7 +4,56 @@ import { useState } from "react"
 import { api, type Shared } from "./CanvasApp"
 import { inputCls } from "./ItemForm"
 import { HOUSEHOLD, HOUSEHOLD_KEY, PERSONAL, type Question } from "@/lib/canvas/questions"
-import type { Answers } from "@/lib/canvas/types"
+import type { Answers, Person } from "@/lib/canvas/types"
+import { ageFrom } from "@/lib/canvas/questions"
+
+function PeopleField({ value, onChange }: { value: Person[]; onChange: (list: Person[]) => void }) {
+  const update = (n: number, patch: Partial<Person>) => onChange(value.map((p, i) => (i === n ? { ...p, ...patch } : p)))
+  return (
+    <div className="space-y-2">
+      {value.map((p, n) => {
+        const age = ageFrom(p.dob)
+        return (
+          <div key={n} className="rounded-xl border border-[#D9D5CC] p-2.5">
+            <div className="flex items-center gap-2">
+              <input
+                className={inputCls}
+                placeholder="First name"
+                value={p.name}
+                onChange={(e) => update(n, { name: e.target.value })}
+              />
+              <button
+                type="button"
+                aria-label="Remove"
+                onClick={() => onChange(value.filter((_, i) => i !== n))}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#E9B8B2] text-lg text-[#B42318]"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mt-2 flex items-center gap-3">
+              <input
+                type="date"
+                className={inputCls}
+                value={p.dob}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => update(n, { dob: e.target.value })}
+              />
+              <span className="w-16 shrink-0 text-sm text-[#5B6B6C]">{age !== null ? `${age} yrs` : "birth date"}</span>
+            </div>
+          </div>
+        )
+      })}
+      <button
+        type="button"
+        onClick={() => onChange([...value, { name: "", dob: "" }])}
+        className="w-full rounded-xl border-2 border-dashed border-[#0F3D3E]/40 py-2.5 text-sm font-medium text-[#0F3D3E]"
+      >
+        ＋ Add a child or dependent
+      </button>
+    </div>
+  )
+}
 
 function answered(questions: Question[], a: Answers | undefined) {
   if (!a) return 0
@@ -63,7 +112,7 @@ function Form({
                 {q.type === "multi" && (
                   <div className="flex flex-wrap gap-1.5">
                     {q.options!.map((o) => {
-                      const list = Array.isArray(v) ? v : []
+                      const list = Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === "string") : []
                       const on = list.includes(o)
                       return (
                         <button
@@ -91,6 +140,23 @@ function Form({
                     value={v === null || v === undefined ? "" : String(v)}
                     onChange={(e) => set(q.id, e.target.value === "" ? null : Number(e.target.value.replace(/[^\d.]/g, "")))}
                   />
+                )}
+                {q.type === "date" && (
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="date"
+                      className={inputCls}
+                      value={typeof v === "string" ? v : ""}
+                      max={new Date().toISOString().slice(0, 10)}
+                      onChange={(e) => set(q.id, e.target.value || null)}
+                    />
+                    {typeof v === "string" && ageFrom(v) !== null && (
+                      <span className="shrink-0 text-sm text-[#5B6B6C]">{ageFrom(v)} yrs</span>
+                    )}
+                  </div>
+                )}
+                {q.type === "people" && (
+                  <PeopleField value={Array.isArray(v) ? (v as Person[]).filter((p) => typeof p === "object") : []} onChange={(list) => set(q.id, list)} />
                 )}
                 {q.type === "textarea" && (
                   <textarea className={inputCls} rows={3} value={String(v ?? "")} onChange={(e) => set(q.id, e.target.value)} />

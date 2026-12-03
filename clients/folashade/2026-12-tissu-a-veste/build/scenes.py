@@ -93,7 +93,7 @@ for k, j in JACKETS.items():
 <div class='z' style='text-align:center;padding-top:420px'><img src='logo-cream.png' style='height:240px'>
 <h1 style='font-size:120px;margin-top:110px'>{j['name']}</h1>
 <div style='font-family:FSerif;font-style:italic;font-size:62px;color:{SAND};margin-top:24px'>confectionnée par Folashade</div>
-<div class='badge' style='margin-top:90px;background:{T};color:{CREAM}'>Disponible · lien en bio</div>
+<div class='badge' style='margin-top:90px;background:{T};color:{CREAM}'>Découvre la collection · lien en bio</div>
 <div style='font-size:36px;font-weight:600;margin-top:46px;letter-spacing:.06em'>folashadewax.com</div></div>""")
 
     # --- Story stills ---
@@ -108,12 +108,12 @@ for k, j in JACKETS.items():
 <div class='tag' style='position:absolute;left:70px;top:820px'>Le tissu</div>
 <div class='tag' style='position:absolute;right:70px;top:1080px'>La veste</div>
 <div style='position:absolute;left:84px;right:84px;bottom:230px'><h1 style='font-size:92px'>{j['name']}<br><i>du tissu au résultat.</i></h1></div>
-<div class='cta' style='bottom:120px'>Magasine en ligne · lien en bio</div>""")
+<div class='cta' style='bottom:120px'>Découvre la collection · lien en bio</div>""")
     for n, ph in enumerate(j['photos'], 1):
         page(f'story-{k}-veste-{n}', f"""<img class='full' src='../out/photos/{ph}.jpg' style='object-position:{"35%" if ph=="rouge-modele-4" else "50%"} 25%'>
 <div class='bg' style='background:{GRAD}'></div><img class='logo' src='logo-cream.png' style='height:120px;top:110px'>
 <div style='position:absolute;left:90px;right:90px;bottom:250px'><div class='tag'>Du tissu à la veste</div>
 <h1 style='font-size:100px;margin-top:34px'>{j['name']}</h1>
 <div style='font-family:FSerif;font-style:italic;font-size:54px;color:{SAND};margin-top:14px'>confectionnée par Folashade</div></div>
-<div class='cta'>Magasine en ligne · lien en bio</div>""")
+<div class='cta'>Découvre la collection · lien en bio</div>""")
 print('ok')

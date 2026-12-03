@@ -14,8 +14,12 @@ Source : photos et vidéos WhatsApp du 1er déc. 2026 (Drive). Veste rouge : tis
 | `photos/*.jpg` | retouchées | Boutique en ligne, réutilisation |
 
 Structure des Reels : tissu (accroche) → confection avec sous-titres → « Et voilà le résultat » →
-photos portées → carte finale (logo, « Disponible · lien en bio », folashadewax.com).
-Les Reels ont une piste audio muette : **ajouter un son tendance dans Instagram** au moment de publier.
+photos portées → carte finale (logo, « Découvre la collection · lien en bio », folashadewax.com).
+Musique : piste afrobeat Pixabay à ajouter avec `../add_music.sh <reel.mp4> <piste.mp3>` (le téléchargement automatique depuis Pixabay est bloqué par leur anti-robot). Sinon, ajouter un son tendance dans Instagram.
+
+CTA : le blazer rouge est épuisé (commentaire de Solange, 10 déc. dans Airtable), donc toutes les fins disent « Découvre la collection · lien en bio ».
+
+**Validation (3 déc.)** : 6 publications ajoutées au calendrier Airtable « À valider » (6 → 10 déc.), visuels dans le Drive de Solange, courriel envoyé. Le programme Metricool quotidien (17 h 41) les programme dès qu'elles sont approuvées.
 
 ## À valider avant publication
 - Prix des vestes (rien n'est affiché, je n'ai pas de prix courant ; le 100 $ du Vendredi fou était promo).
@@ -32,7 +36,7 @@ Les Reels ont une piste audio muette : **ajouter un son tendance dans Instagram*
 **Reel rouge (IG/FB)**
 Ce wax rouge, on l'a vu passer de la table de coupe… à ta garde-robe. ✂️❤️
 Chaque pièce est tracée, coupée et assemblée avec soin pour une veste qui se porte partout : au bureau, en sortie, avec un jean ou un pantalon blanc.
-La veste rouge Folashade est disponible maintenant · lien en bio 🛍️
+Le blazer rouge est épuisé (merci!) : découvre le reste de la collection · lien en bio 🛍️
 #Folashade #WaxMontreal #ModeAfricaine #FaitMain #DuTissuALaVeste #MontrealFashion #VesteWax
 
 **Reel noir (IG/FB)**

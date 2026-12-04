@@ -30,6 +30,8 @@ Chaque jour a au moins un post Facebook et un post Google Business.
 | SR10 | mar 8 déc. | 11 h 30 | Facebook | Photo | Vidange avant les grands froids | `J6_vidange-huile_4x5.png` |
 | SR11 | mer 9 déc. | 11 h 30 | Facebook | Photo | Plus d'excuse | `J7_pas-dexcuse_4x5.png` |
 | SR16 | mer 9 déc. | 11 h 30 | Google Business | Publication | Plus d'excuse | `GBP_excuse_4x3.png` |
+| SR17 | ven 4 déc. | 17 h | Facebook Reel + GBP vidéo | Reel 10 s | Sans rendez-vous (court) | `reel/OKPneus_reel_sans-rdv.mp4` |
+| SR18 | mar 8 déc. | 17 h | Facebook Reel + GBP vidéo | Reel 25 s | Une visite sans rendez-vous (vraies images Drive) | `reel/OKPneus_reel_sans-rdv_long.mp4` |
 
 Les textes complets sont dans Airtable (champ légende de chaque fiche).
 

@@ -15,7 +15,7 @@ Source : photos et vidéos WhatsApp du 1er déc. 2026 (Drive). Veste rouge : tis
 
 Structure des Reels : tissu (accroche) → confection avec sous-titres → « Et voilà le résultat » →
 photos portées → carte finale (logo, « Découvre la collection · lien en bio », folashadewax.com).
-Musique : piste afrobeat Pixabay à ajouter avec `../add_music.sh <reel.mp4> <piste.mp3>` (le téléchargement automatique depuis Pixabay est bloqué par leur anti-robot). Sinon, ajouter un son tendance dans Instagram.
+Musique (4 déc.) : pistes afrobeat Pixabay choisies par Pam (Drive « MUSIC DOWNLOADED / AFROBEAT ») ajoutées avec `../add_music.sh` → `reels/*-music.mp4` (+ `-music-web.mp4` pour Drive/Airtable). Rouge : sub_clair « Afrobeat » dès 16 s ; noire : « Afro House x Afro Beat Mastery » dès 8 s ; bijoux : kulakovka « Afrobeat » dès 0 s. Volume −14 LUFS, fondu entrée/sortie. Ce sont ces versions à publier.
 
 CTA : le blazer rouge est épuisé (commentaire de Solange, 10 déc. dans Airtable), donc toutes les fins disent « Découvre la collection · lien en bio ».
 

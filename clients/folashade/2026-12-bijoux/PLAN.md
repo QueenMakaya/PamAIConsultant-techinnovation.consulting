@@ -124,3 +124,6 @@ cd .. && python3 build/enhance.py          # photos retouchées -> out/photos
 cd build && python3 scenes.py && node shot.js && python3 reel.py
 for f in frames/story-*.png; do n=$(basename $f .png); cp $f ../out/stories/folashade-${n#story-}.png; done
 ```
+
+## Musique (4 déc.)
+`out/reels/folashade-reel-bijoux-music.mp4` (+ `-music-web.mp4`) : piste Pixabay kulakovka « Afrobeat », mixée à −14 LUFS avec fondus. C'est la version à publier.

@@ -6,6 +6,7 @@ import { duration, filterByOwner, isSecured, money, pct, simulatePayoff, summari
 import { HOUSEHOLD_KEY } from "@/lib/canvas/questions"
 import { JOINT } from "@/lib/canvas/types"
 import type { Shared } from "./CanvasApp"
+import ActualsCard from "./ActualsCard"
 
 const KIND_COLORS: Record<string, string> = {
   Cash: "#2F7D6D",
@@ -29,7 +30,7 @@ function Stat({ label, value, tone, sub }: { label: string; value: string; tone?
   )
 }
 
-export default function Overview({ items, members, profiles, go }: Shared) {
+export default function Overview({ items, members, profiles, actuals, go }: Shared) {
   const [owner, setOwner] = useState("all")
   const household = profiles[HOUSEHOLD_KEY] ?? {}
   const [extra, setExtra] = useState<number>(Number(household.extra_for_debt) || 200)
@@ -173,6 +174,8 @@ export default function Overview({ items, members, profiles, go }: Shared) {
         {s.highInterestDebt > 0 && <Stat label="High-interest debt (8%+)" value={money(s.highInterestDebt)} tone="bad" />}
         {s.receivables > 0 && <Stat label="Invoices owed to us" value={money(s.receivables)} tone="good" />}
       </div>
+
+      <ActualsCard actuals={actuals} owner={owner} />
 
       {s.properties.length > 0 && (
         <Card>

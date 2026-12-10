@@ -1,7 +1,7 @@
 // Airtable storage for the canvas. Base "Family Financial Canvas" with three
 // tables: Items, Profiles, Plans. Fields are addressed by name.
 
-import { KINDS, type Answers, type DocLog, type DocType, type Item, type Kind, type Plan } from "./types"
+import { KINDS, type Actual, type Answers, type DocLog, type DocType, type Item, type Kind, type Plan } from "./types"
 
 const BASE = () => process.env.CANVAS_BASE_ID || "apptRPLH96EUReUot"
 
@@ -248,4 +248,19 @@ export async function logDocument(doc: DocLog, by: string): Promise<DocLog> {
     }),
   })) as { records: Rec[] }
   return { ...doc, id: res.records[0].id, uploadedBy: by, uploaded: today() }
+}
+
+// ---------- Actuals (real money in and out, per month and category) ----------
+
+export async function listActuals(): Promise<Actual[]> {
+  return (await listAll("Actuals"))
+    .map((r) => ({
+      id: r.id,
+      month: str(r.fields.Month),
+      owner: str(r.fields.Owner) || "Joint",
+      direction: (str(r.fields.Direction) === "Income" ? "Income" : "Expense") as Actual["direction"],
+      category: str(r.fields.Category),
+      amount: num(r.fields.Amount) ?? 0,
+    }))
+    .filter((a) => /^\d{4}-\d{2}$/.test(a.month))
 }

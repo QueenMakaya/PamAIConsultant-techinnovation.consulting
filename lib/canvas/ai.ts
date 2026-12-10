@@ -4,7 +4,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod"
 import * as z from "zod/v4"
-import { KINDS, type Answers, type Item } from "./types"
+import { KINDS, type Actual, type Answers, type Item } from "./types"
 
 const MODEL = "claude-opus-5-5"
 // Server-side fallback: if the model declines a request, the API re-runs it on
@@ -158,7 +158,14 @@ export async function writePlan(input: {
   members: string[]
   language: string
   documents?: { type: string; description: string; belongsTo: string; uploaded?: string; status: string }[]
+  actuals?: Actual[]
 }): Promise<string> {
+  const actualLines =
+    (input.actuals ?? [])
+      .slice()
+      .sort((a, b) => a.month.localeCompare(b.month) || a.direction.localeCompare(b.direction))
+      .map((a) => `- ${a.month} | ${a.owner} | ${a.direction === "Income" ? "received" : "spent"} | ${a.category} | ${a.amount}`)
+      .join("\n") || "(none recorded)"
   const docs =
     (input.documents ?? [])
       .filter((d) => d.status === "Read")
@@ -203,6 +210,11 @@ ${JSON.stringify(input.profiles, null, 1)}
 <canvas_items>
 ${lines || "(no items yet)"}
 </canvas_items>
+
+<actual_months>
+Confirmed money actually received and spent, by month and category. Compare it with the monthly amounts on the canvas and point out where real spending differs from the plan.
+${actualLines}
+</actual_months>
 
 <documents_uploaded>
 ${docs}

@@ -6,7 +6,7 @@ import AddDocs from "./AddDocs"
 import ItemsList from "./ItemsList"
 import Goals from "./Goals"
 import PlanView from "./PlanView"
-import type { Answers, Item, Plan } from "@/lib/canvas/types"
+import type { Actual, Answers, Item, Plan } from "@/lib/canvas/types"
 
 const TABS = [
   { id: "overview", label: "Canvas", icon: "◎" },
@@ -27,6 +27,7 @@ export type Shared = {
   setItems: (items: Item[]) => void
   setProfiles: (p: Record<string, Answers>) => void
   setPlans: (p: Plan[]) => void
+  actuals: Actual[]
   go: (tab: Tab) => void
 }
 
@@ -51,20 +52,23 @@ export default function CanvasApp({ me, members }: { me: string; members: string
   const [items, setItems] = useState<Item[]>([])
   const [profiles, setProfiles] = useState<Record<string, Answers>>({})
   const [plans, setPlans] = useState<Plan[]>([])
+  const [actuals, setActuals] = useState<Actual[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
   const reload = useCallback(async () => {
     setError("")
-    const [a, b, c] = await Promise.all([
+    const [a, b, c, d] = await Promise.all([
       api<{ items: Item[] }>("/api/canvas/items"),
       api<{ profiles: Record<string, Answers> }>("/api/canvas/profile"),
       api<{ plans: Plan[] }>("/api/canvas/plan"),
+      api<{ actuals: Actual[] }>("/api/canvas/actuals"),
     ])
     if (!a.ok) setError(a.error || "Could not load the canvas.")
     else setItems(a.items)
     if (b.ok) setProfiles(b.profiles)
     if (c.ok) setPlans(c.plans)
+    if (d.ok) setActuals(d.actuals)
     setLoading(false)
   }, [])
 
@@ -85,8 +89,8 @@ export default function CanvasApp({ me, members }: { me: string; members: string
   }, [])
 
   const shared: Shared = useMemo(
-    () => ({ me, members, items, profiles, plans, reload, setItems, setProfiles, setPlans, go }),
-    [me, members, items, profiles, plans, reload, go],
+    () => ({ me, members, items, profiles, plans, actuals, reload, setItems, setProfiles, setPlans, go }),
+    [me, members, items, profiles, plans, actuals, reload, go],
   )
 
   async function signOut() {

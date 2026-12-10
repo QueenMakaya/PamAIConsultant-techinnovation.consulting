@@ -76,3 +76,13 @@ export type DocLog = {
   summary: string
   status: "Read" | "Failed"
 }
+
+// Money actually received or spent in a month, by category (confirmed only).
+export type Actual = {
+  id: string
+  month: string // YYYY-MM
+  owner: string
+  direction: "Income" | "Expense"
+  category: string
+  amount: number
+}
